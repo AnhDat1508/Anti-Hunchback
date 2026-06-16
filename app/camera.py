@@ -4,6 +4,7 @@ from calibration import CalibrationManager
 from config import CAMERA_HEIGHT, CAMERA_WIDTH, MIRROR_CAMERA
 from pose_detector import PoseDetector
 from posture_analyzer import analyze_posture
+from session_tracker import SessionTracker
 
 COLOR_GOOD    = (0, 200, 0)
 COLOR_BAD     = (0, 0, 220)
@@ -89,6 +90,7 @@ def run():
     detector = None
     alert_manager = AlertManager()
     calibration = CalibrationManager()
+    session_tracker = SessionTracker()
 
     try:
         detector = PoseDetector() #nhận diện cơ thể ở từng frame
@@ -133,8 +135,9 @@ def run():
                         landmarks,
                         baseline=calibration.baseline,
                     )
-
+            #alert
             alert = alert_manager.update(status)
+            session_tracker.update(status, alert)
             draw_status(frame, status, issues, angles, alert, calibration)
 
             cv2.imshow("Anti-Hunchback", frame)
@@ -145,6 +148,15 @@ def run():
             elif key == ord("q"):
                 break
     finally:
+        try:
+            summary = session_tracker.finish()
+            print(
+                f"[INFO] Session saved: {summary['duration_seconds']:.1f}s | "
+                f"bad posture: {summary['bad_posture_seconds']:.1f}s | "
+                f"alerts: {summary['alert_count']}"
+            )
+        except Exception as exc:
+            print(f"[WARNING] Could not save session: {exc}")
         cap.release()
         if detector is not None:
             detector.close()
