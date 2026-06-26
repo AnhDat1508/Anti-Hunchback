@@ -4,6 +4,7 @@ from calibration import CalibrationManager
 from config import CAMERA_HEIGHT, CAMERA_WIDTH, MIRROR_CAMERA
 from pose_detector import PoseDetector
 from posture_analyzer import analyze_posture
+from posture_stabilizer import PostureStabilizer
 from session_tracker import SessionTracker
 
 COLOR_GOOD    = (0, 200, 0)
@@ -90,6 +91,7 @@ def run():
     detector = None
     alert_manager = AlertManager()
     calibration = CalibrationManager()
+    posture_stabilizer = PostureStabilizer()
     session_tracker = SessionTracker()
 
     try:
@@ -135,6 +137,11 @@ def run():
                         landmarks,
                         baseline=calibration.baseline,
                     )
+            raw_status = status
+            status = posture_stabilizer.update(raw_status)
+            if status != raw_status:
+                issues = []
+
             #alert
             alert = alert_manager.update(status)
             session_tracker.update(status, alert)

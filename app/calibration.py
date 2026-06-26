@@ -54,7 +54,8 @@ class CalibrationManager:
             self.complete_started_at = self.clock()
 
         self.samples.append(metrics.copy())
-
+        
+        # khi đủ sample thì tạo frame bằng median 
         if self.elapsed() >= self.duration and self.sample_count() >= self.min_samples:
             self.baseline = {
                 name: float(np.median([sample[name] for sample in self.samples]))
