@@ -16,10 +16,12 @@ COLOR_GOOD    = (0, 200, 0)
 COLOR_BAD     = (0, 0, 220)
 COLOR_ALERT   = (0, 140, 255)
 COLOR_CALIBRATION = (220, 150, 0)
+COLOR_READY = (90, 90, 90)
 COLOR_UNKNOWN = (120, 120, 120)
 COLOR_WHITE   = (255, 255, 255)
 
 STATUS_TEXT = {
+    "READY":     "Press c to calibrate",
     "GOOD":      "Good posture",
     "BAD_POSTURE": "Bad posture detected",
     "CALIBRATING": "Calibrating posture",
@@ -31,6 +33,7 @@ STATUS_TEXT = {
 def draw_status(frame, status, issues, angles, alert, calibration):
     h, w = frame.shape[:2]
     color = {
+        "READY": COLOR_READY,
         "GOOD": COLOR_GOOD,
         "BAD_POSTURE": COLOR_BAD,
         "CALIBRATING": COLOR_CALIBRATION,
@@ -56,7 +59,12 @@ def draw_status(frame, status, issues, angles, alert, calibration):
             )
         cv2.putText(frame, calibration_text, (10, 82),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.65, COLOR_WHITE, 2)
-    elif alert["phase"] != "IDLE":
+    elif status == "READY":
+        second_bar_visible = True
+        cv2.rectangle(frame, (0, 50), (w, 95), COLOR_READY, -1)
+        cv2.putText(frame, "Sit upright, then press c to start calibration | q to quit",
+                    (10, 82), cv2.FONT_HERSHEY_SIMPLEX, 0.65, COLOR_WHITE, 2)
+    elif alert is not None and alert["phase"] != "IDLE":
         second_bar_visible = True
         cv2.rectangle(frame, (0, 50), (w, 95), COLOR_ALERT, -1)
         if alert["phase"] == "WAITING":
@@ -84,6 +92,23 @@ def draw_status(frame, status, issues, angles, alert, calibration):
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, COLOR_BAD, 2)
 
 
+def finish_session(session_tracker):
+    if session_tracker is None:
+        return None
+
+    try:
+        summary = session_tracker.finish()
+        print(
+            f"[INFO] Session saved: {summary['duration_seconds']:.1f}s | "
+            f"bad posture: {summary['bad_posture_seconds']:.1f}s | "
+            f"alerts: {summary['alert_count']}"
+        )
+    except Exception as exc:
+        print(f"[WARNING] Could not save session: {exc}")
+
+    return None
+
+
 def run():
     # open camera
     cap = cv2.VideoCapture(CAMERA_INDEX) 
@@ -97,12 +122,11 @@ def run():
     alert_manager = AlertManager()
     calibration = CalibrationManager()
     posture_stabilizer = PostureStabilizer()
-    session_tracker = SessionTracker()
+    session_tracker = None
 
     try:
         detector = PoseDetector() #nhận diện cơ thể ở từng frame
-        calibration.start()
-        print("[INFO] Camera running. Press q to quit or r to recalibrate.")
+        print("[INFO] Camera running. Press c to calibrate, r to recalibrate, or q to quit.")
 
         while True: #đọc từng frame 
             ret, frame = cap.read()
@@ -115,14 +139,13 @@ def run():
 
             frame, landmarks = detector.detect(frame) #trả về các điểm là detect được
 
-            if landmarks is None:
-                if calibration.is_calibrating():
+            status, issues, angles = "READY", [], {}
+
+            if calibration.is_calibrating():
+                if landmarks is None:
                     calibration.update({}, is_complete_frame=False)
                     status, issues, angles = "CALIBRATING", [], {}
                 else:
-                    status, issues, angles = "NO_PERSON", [], {}
-            else: #đưa ra các chỉ số, trạng thái,...
-                if calibration.is_calibrating():
                     raw_status, _, angles = analyze_posture(landmarks)
                     is_complete_frame = raw_status != "PARTIAL"
                     baseline = calibration.update(
@@ -133,42 +156,54 @@ def run():
                         status, issues = "CALIBRATING", []
                     else:
                         print(f"[INFO] Calibration complete: {baseline}")
+                        alert_manager = AlertManager()
+                        posture_stabilizer = PostureStabilizer()
+                        session_tracker = SessionTracker()
                         status, issues, angles = analyze_posture(
                             landmarks,
                             baseline=baseline,
                         )
+            elif calibration.baseline is not None:
+                if landmarks is None:
+                    status, issues, angles = "NO_PERSON", [], {}
                 else:
                     status, issues, angles = analyze_posture(
                         landmarks,
                         baseline=calibration.baseline,
                     )
-            raw_status = status
-            status = posture_stabilizer.update(raw_status)
-            if status != raw_status:
-                issues = []
 
-            #alert
-            alert = alert_manager.update(status)
-            session_tracker.update(status, alert)
+            tracking_ready = (
+                calibration.baseline is not None
+                and not calibration.is_calibrating()
+            )
+
+            if tracking_ready:
+                raw_status = status
+                status = posture_stabilizer.update(raw_status)
+                if status != raw_status:
+                    issues = []
+
+                #alert
+                alert = alert_manager.update(status)
+                if session_tracker is not None:
+                    session_tracker.update(status, alert)
+            else:
+                alert = None
+
             draw_status(frame, status, issues, angles, alert, calibration)
 
             cv2.imshow("Anti-Hunchback", frame)
             key = cv2.waitKey(1) & 0xFF
-            if key == ord("r"):
+            if key in (ord("c"), ord("r")):
+                session_tracker = finish_session(session_tracker)
                 calibration.start()
-                alert_manager.update("CALIBRATING")
+                alert_manager = AlertManager()
+                posture_stabilizer = PostureStabilizer()
+                print("[INFO] Calibration started. Sit upright and still.")
             elif key == ord("q"):
                 break
     finally:
-        try:
-            summary = session_tracker.finish()
-            print(
-                f"[INFO] Session saved: {summary['duration_seconds']:.1f}s | "
-                f"bad posture: {summary['bad_posture_seconds']:.1f}s | "
-                f"alerts: {summary['alert_count']}"
-            )
-        except Exception as exc:
-            print(f"[WARNING] Could not save session: {exc}")
+        session_tracker = finish_session(session_tracker)
         cap.release()
         if detector is not None:
             detector.close()

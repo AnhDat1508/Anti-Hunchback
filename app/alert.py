@@ -21,7 +21,6 @@ def print_alert(alert):
         f"{alert['bad_elapsed']:.1f} seconds."
     )
 
-
 def play_alert_sound():
     try:
         import sounddevice as sd
