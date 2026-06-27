@@ -1,5 +1,18 @@
+import sys
 import time
-from config import ALERT_AFTER_SECONDS, ALERT_REPEAT_SECONDS
+
+import numpy as np
+
+from config import (
+    ALERT_AFTER_SECONDS,
+    ALERT_REPEAT_SECONDS,
+    SOUND_ALERT_ENABLED,
+    SOUND_ALERT_DURATION_SECONDS,
+    SOUND_ALERT_FREQUENCY,
+    SOUND_ALERT_SAMPLE_RATE,
+    SOUND_ALERT_VOLUME,
+    SOUND_DEVICE_INDEX,
+)
 
 
 def print_alert(alert):
@@ -9,12 +22,54 @@ def print_alert(alert):
     )
 
 
+def play_alert_sound():
+    try:
+        import sounddevice as sd
+
+        sample_count = max(
+            1,
+            int(SOUND_ALERT_SAMPLE_RATE * SOUND_ALERT_DURATION_SECONDS),
+        )
+        t = np.linspace(
+            0,
+            SOUND_ALERT_DURATION_SECONDS,
+            sample_count,
+            endpoint=False,
+        )
+        wave = SOUND_ALERT_VOLUME * np.sin(2 * np.pi * SOUND_ALERT_FREQUENCY * t)
+
+        fade_count = min(int(SOUND_ALERT_SAMPLE_RATE * 0.01), sample_count // 2)
+        if fade_count > 0:
+            fade_in = np.linspace(0.0, 1.0, fade_count)
+            wave[:fade_count] *= fade_in
+            wave[-fade_count:] *= fade_in[::-1]
+
+        sd.play(
+            wave.astype(np.float32),
+            samplerate=SOUND_ALERT_SAMPLE_RATE,
+            device=SOUND_DEVICE_INDEX,
+            blocking=False,
+        )
+        return True
+    except Exception as exc:
+        print(f"[WARNING] Could not play alert sound: {exc}")
+        sys.stdout.write("\a")
+        sys.stdout.flush()
+        return False
+
+
+def notify_alert(alert):
+    print_alert(alert)
+    if SOUND_ALERT_ENABLED:
+        play_alert_sound()
+
+
 class AlertManager: # lưu toàn bộ trạng thái cảnh bảo xuyên suốt nhiều frame 
     def __init__(
         self,
         bad_after=ALERT_AFTER_SECONDS,
         repeat_after=ALERT_REPEAT_SECONDS,
-        on_alert=print_alert,
+        on_alert=notify_alert,
         clock=time.monotonic,
     ):
         self.bad_after = bad_after
