@@ -51,6 +51,18 @@ class PostureStabilizerTest(unittest.TestCase):
 
         self.assertEqual(result, "BAD_POSTURE")
 
+    def test_camera_like_frame_intervals_do_not_keep_good_forever(self):
+        clock = FakeClock()
+        stabilizer = self.make_stabilizer(clock)
+        stabilizer.update("GOOD")
+
+        result = "GOOD"
+        for _ in range(40):
+            clock.advance(0.033)
+            result = stabilizer.update("BAD_POSTURE")
+
+        self.assertEqual(result, "BAD_POSTURE")
+
     def test_brief_partial_status_does_not_interrupt_bad_status(self):
         clock = FakeClock()
         stabilizer = self.make_stabilizer(clock)

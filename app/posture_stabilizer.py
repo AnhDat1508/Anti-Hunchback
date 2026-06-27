@@ -55,9 +55,10 @@ class PostureStabilizer:
             return self.stable_status
 
         self.samples.append((now, raw_status))
+        has_full_window = self._has_full_window(now)
         self._trim_samples(now)
 
-        if not self._has_full_window(now):
+        if not has_full_window:
             return self.stable_status
 
         posture_samples = [

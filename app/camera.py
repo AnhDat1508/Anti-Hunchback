@@ -1,7 +1,12 @@
 import cv2
 from alert import AlertManager
 from calibration import CalibrationManager
-from config import CAMERA_HEIGHT, CAMERA_WIDTH, MIRROR_CAMERA
+from config import (
+    CAMERA_HEIGHT,
+    CAMERA_WIDTH,
+    MIRROR_CAMERA,
+    CAMERA_INDEX,
+)
 from pose_detector import PoseDetector
 from posture_analyzer import analyze_posture
 from posture_stabilizer import PostureStabilizer
@@ -81,7 +86,7 @@ def draw_status(frame, status, issues, angles, alert, calibration):
 
 def run():
     # open camera
-    cap = cv2.VideoCapture(0) 
+    cap = cv2.VideoCapture(CAMERA_INDEX) 
     if not cap.isOpened():
         print("[ERROR] Cannot open camera!")
         return
