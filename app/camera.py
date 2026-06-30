@@ -25,7 +25,15 @@ STATUS_TEXT = {
 }
 
 
-def draw_status(frame, status, issues, angles, alert, calibration):
+def draw_status(
+    frame,
+    status,
+    issues,
+    angles,
+    alert,
+    calibration,
+    ready_instruction="Sit upright, then press c to start calibration | q to quit",
+):
     h, w = frame.shape[:2]
     color = {
         "READY": COLOR_READY,
@@ -57,7 +65,7 @@ def draw_status(frame, status, issues, angles, alert, calibration):
     elif status == "READY":
         second_bar_visible = True
         cv2.rectangle(frame, (0, 50), (w, 95), COLOR_READY, -1)
-        cv2.putText(frame, "Sit upright, then press c to start calibration | q to quit",
+        cv2.putText(frame, ready_instruction,
                     (10, 82), cv2.FONT_HERSHEY_SIMPLEX, 0.65, COLOR_WHITE, 2)
     elif alert is not None and alert["phase"] != "IDLE":
         second_bar_visible = True
@@ -118,7 +126,6 @@ def make_alert_manager(settings):
 def make_calibration_manager(settings):
     return CalibrationManager(
         duration=settings["CALIBRATION_DURATION_SECONDS"],
-        min_samples=settings["MIN_CALIBRATION_SAMPLES"],
     )
 
 

@@ -57,7 +57,7 @@ class PoseDetector:
         self.detector = vision.PoseLandmarker.create_from_options(options)
         self.last_timestamp_ms = 0
 
-    def detect(self, frame):
+    def detect(self, frame, draw_labels=True):
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB) #màu
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb) #tạo ảnh 
         timestamp_ms = int(time.time() * 1000)
@@ -85,8 +85,9 @@ class PoseDetector:
                 continue
             cx, cy = int(lms[i].x * w), int(lms[i].y * h)
             cv2.circle(annotated, (cx, cy), 5, (0, 255, 0), -1)
-            cv2.putText(annotated, NAMES[i], (cx + 6, cy - 6),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.35, (255, 255, 0), 1)
+            if draw_labels:
+                cv2.putText(annotated, NAMES[i], (cx + 6, cy - 6),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.35, (255, 255, 0), 1)
 
         landmarks = {} #lưu landmark cho analayzer
         for i, name in NAMES.items(): 
