@@ -21,6 +21,7 @@ def print_alert(alert):
         f"{alert['bad_elapsed']:.1f} seconds."
     )
 
+# sound
 def play_alert_sound(
     frequency=SOUND_ALERT_FREQUENCY,
     duration_seconds=SOUND_ALERT_DURATION_SECONDS,
@@ -68,25 +69,15 @@ def notify_alert(alert):
     if SOUND_ALERT_ENABLED:
         play_alert_sound()
 
-
+# what to alert 
 def make_alert_notifier(
     sound_enabled=SOUND_ALERT_ENABLED,
-    frequency=SOUND_ALERT_FREQUENCY,
     duration_seconds=SOUND_ALERT_DURATION_SECONDS,
-    volume=SOUND_ALERT_VOLUME,
-    sample_rate=SOUND_ALERT_SAMPLE_RATE,
-    device_index=SOUND_DEVICE_INDEX,
 ):
     def notify(alert):
         print_alert(alert)
         if sound_enabled:
-            play_alert_sound(
-                frequency=frequency,
-                duration_seconds=duration_seconds,
-                volume=volume,
-                sample_rate=sample_rate,
-                device_index=device_index,
-            )
+            play_alert_sound(duration_seconds=duration_seconds)
 
     return notify
 

@@ -47,7 +47,7 @@ DEFAULT_SETTINGS = {
     "HEAD_FORWARD_DEPTH_THRESHOLD": HEAD_FORWARD_DEPTH_THRESHOLD,
 }
 
-
+# read setting and override default 
 def load_settings(path=DEFAULT_SETTINGS_PATH):
     settings = DEFAULT_SETTINGS.copy()
 
@@ -57,16 +57,13 @@ def load_settings(path=DEFAULT_SETTINGS_PATH):
     with open(path, "r", encoding="utf-8") as f:
         user_settings = json.load(f)
 
-    if not isinstance(user_settings, dict):
-        raise ValueError("Settings file must contain a JSON object.")
-
     for key, value in user_settings.items():
         if key in settings:
             settings[key] = value
 
     return settings
 
-
+# write in setting 
 def save_settings(settings, path=DEFAULT_SETTINGS_PATH):
     normalized = DEFAULT_SETTINGS.copy()
     for key, value in settings.items():
@@ -81,7 +78,6 @@ def save_settings(settings, path=DEFAULT_SETTINGS_PATH):
         json.dump(normalized, f, indent=2)
 
     return normalized
-
 
 def ensure_settings_file(path=DEFAULT_SETTINGS_PATH):
     if not os.path.exists(path):
