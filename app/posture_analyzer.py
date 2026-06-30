@@ -13,6 +13,12 @@ def _visible(lm, *names, threshold=VISIBILITY_THRESHOLD):
     return all(lm.get(name, {}).get("visibility", 0) > threshold for name in names)
 
 
+def _setting(settings, name, default):
+    if settings is None:
+        return default
+    return settings.get(name, default)
+
+
 # Tính toán các chỉ số
 def _midpoint(a, b):
     return {
@@ -41,8 +47,20 @@ def _angle_from_horizontal(a, b):
 
 # Các tư thế sai 
 # Vai nghiêng 
-def analyze_shoulder_tilt(lm, baseline=None):
-    if not _visible(lm, "LEFT_SHOULDER", "RIGHT_SHOULDER"):
+def analyze_shoulder_tilt(lm, baseline=None, settings=None):
+    visibility_threshold = _setting(settings, "VISIBILITY_THRESHOLD", VISIBILITY_THRESHOLD)
+    tilt_threshold = _setting(
+        settings,
+        "SHOULDER_TILT_THRESHOLD",
+        SHOULDER_TILT_THRESHOLD,
+    )
+
+    if not _visible(
+        lm,
+        "LEFT_SHOULDER",
+        "RIGHT_SHOULDER",
+        threshold=visibility_threshold,
+    ):
         return {}, []
 
     left_shoulder = lm["LEFT_SHOULDER"]
@@ -52,14 +70,20 @@ def analyze_shoulder_tilt(lm, baseline=None):
     delta = abs(tilt - reference)
     issues = []
 
-    if delta > SHOULDER_TILT_THRESHOLD:
+    if delta > tilt_threshold:
         issues.append(f"Shoulder tilt changed ({delta:.1f} deg)")
 
     return {"shoulder_tilt_deg": tilt}, issues
 
 
 # Đầu nghiêng 
-def analyze_head_not_centered(lm, baseline=None):
+def analyze_head_not_centered(lm, baseline=None, settings=None):
+    visibility_threshold = _setting(settings, "VISIBILITY_THRESHOLD", VISIBILITY_THRESHOLD)
+    offset_threshold = _setting(
+        settings,
+        "HEAD_CENTER_OFFSET_THRESHOLD",
+        HEAD_CENTER_OFFSET_THRESHOLD,
+    )
     required = (
         "NOSE",
         "LEFT_EAR",
@@ -67,7 +91,7 @@ def analyze_head_not_centered(lm, baseline=None):
         "LEFT_SHOULDER",
         "RIGHT_SHOULDER",
     )
-    if not _visible(lm, *required):
+    if not _visible(lm, *required, threshold=visibility_threshold):
         return {}, []
 
     left_shoulder = lm["LEFT_SHOULDER"]
@@ -82,14 +106,16 @@ def analyze_head_not_centered(lm, baseline=None):
     delta = abs(offset - reference)
     issues = []
 
-    if delta > HEAD_CENTER_OFFSET_THRESHOLD:
+    if delta > offset_threshold:
         issues.append(f"Head position changed ({delta:.2f})")
 
     return {"head_center_offset": offset}, issues
 
 
 # Đầu cúi thấp
-def analyze_head_dropped(lm, baseline=None):
+def analyze_head_dropped(lm, baseline=None, settings=None):
+    visibility_threshold = _setting(settings, "VISIBILITY_THRESHOLD", VISIBILITY_THRESHOLD)
+    drop_threshold = _setting(settings, "HEAD_DROP_THRESHOLD", HEAD_DROP_THRESHOLD)
     required = (
         "NOSE",
         "LEFT_EAR",
@@ -97,7 +123,7 @@ def analyze_head_dropped(lm, baseline=None):
         "LEFT_SHOULDER",
         "RIGHT_SHOULDER",
     )
-    if not _visible(lm, *required):
+    if not _visible(lm, *required, threshold=visibility_threshold):
         return {}, []
 
     left_shoulder = lm["LEFT_SHOULDER"]
@@ -110,14 +136,20 @@ def analyze_head_dropped(lm, baseline=None):
 
     if baseline and "head_height_ratio" in baseline:
         dropped_delta = baseline["head_height_ratio"] - height_ratio
-        if dropped_delta > HEAD_DROP_THRESHOLD:
+        if dropped_delta > drop_threshold:
             issues.append(f"Head dropped ({dropped_delta:.2f})")
 
     return {"head_height_ratio": height_ratio}, issues
 
 
 # Đầu ưỡn ra trước 
-def analyze_head_forward_depth(lm, baseline=None):
+def analyze_head_forward_depth(lm, baseline=None, settings=None):
+    visibility_threshold = _setting(settings, "VISIBILITY_THRESHOLD", VISIBILITY_THRESHOLD)
+    forward_threshold = _setting(
+        settings,
+        "HEAD_FORWARD_DEPTH_THRESHOLD",
+        HEAD_FORWARD_DEPTH_THRESHOLD,
+    )
     required = (
         "NOSE",
         "LEFT_EAR",
@@ -125,7 +157,7 @@ def analyze_head_forward_depth(lm, baseline=None):
         "LEFT_SHOULDER",
         "RIGHT_SHOULDER",
     )
-    if not _visible(lm, *required):
+    if not _visible(lm, *required, threshold=visibility_threshold):
         return {}, []
 
     head_mid = _average_point(lm["NOSE"], lm["LEFT_EAR"], lm["RIGHT_EAR"])
@@ -135,7 +167,7 @@ def analyze_head_forward_depth(lm, baseline=None):
 
     if baseline and "head_depth_offset" in baseline:
         forward_delta = baseline["head_depth_offset"] - depth_offset
-        if forward_delta > HEAD_FORWARD_DEPTH_THRESHOLD:
+        if forward_delta > forward_threshold:
             issues.append(f"Head moved forward ({forward_delta:.2f})")
 
     return {"head_depth_offset": depth_offset}, issues
@@ -149,13 +181,13 @@ POSTURE_ANALYZERS = (
 )
 
 # Phân loại
-def analyze_posture(lm, baseline=None):
+def analyze_posture(lm, baseline=None, settings=None):
     metrics = {}
     issues = []
     all_analyzers_available = True
 
     for analyzer in POSTURE_ANALYZERS:
-        analyzer_metrics, analyzer_issues = analyzer(lm, baseline)
+        analyzer_metrics, analyzer_issues = analyzer(lm, baseline, settings)
         if not analyzer_metrics:
             all_analyzers_available = False
 

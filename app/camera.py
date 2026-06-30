@@ -1,14 +1,9 @@
 import cv2
-from alert import AlertManager
+from alert import AlertManager, make_alert_notifier
 from calibration import CalibrationManager
-from config import (
-    CAMERA_HEIGHT,
-    CAMERA_WIDTH,
-    MIRROR_CAMERA,
-    CAMERA_INDEX,
-)
 from pose_detector import PoseDetector
 from posture_analyzer import analyze_posture
+from settings import ensure_settings_file, load_settings
 from posture_stabilizer import PostureStabilizer
 from session_tracker import SessionTracker
 
@@ -108,24 +103,54 @@ def finish_session(session_tracker):
 
     return None
 
+# create object from setting ?
+def make_alert_manager(settings):
+    return AlertManager(
+        bad_after=settings["ALERT_AFTER_SECONDS"],
+        repeat_after=settings["ALERT_REPEAT_SECONDS"],
+        on_alert=make_alert_notifier(
+            sound_enabled=settings["SOUND_ALERT_ENABLED"],
+            duration_seconds=settings["SOUND_ALERT_DURATION_SECONDS"],
+        ),
+    )
+
+
+def make_calibration_manager(settings):
+    return CalibrationManager(
+        duration=settings["CALIBRATION_DURATION_SECONDS"],
+        min_samples=settings["MIN_CALIBRATION_SAMPLES"],
+    )
+
+
+def make_posture_stabilizer(settings):
+    return PostureStabilizer(
+        window_seconds=settings["STATUS_STABILIZATION_WINDOW_SECONDS"],
+        dominance_ratio=settings["STATUS_DOMINANCE_RATIO"],
+        missing_grace_seconds=settings["MISSING_STATUS_GRACE_SECONDS"],
+    )
+
 
 def run():
+    settings_path = ensure_settings_file()
+    settings = load_settings(settings_path)
+
     # open camera
-    cap = cv2.VideoCapture(CAMERA_INDEX) 
+    cap = cv2.VideoCapture(settings["CAMERA_INDEX"])
     if not cap.isOpened():
         print("[ERROR] Cannot open camera!")
         return
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_WIDTH)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_HEIGHT)
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, settings["CAMERA_WIDTH"])
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, settings["CAMERA_HEIGHT"])
 
     detector = None
-    alert_manager = AlertManager()
-    calibration = CalibrationManager()
-    posture_stabilizer = PostureStabilizer()
+    alert_manager = make_alert_manager(settings)
+    calibration = make_calibration_manager(settings)
+    posture_stabilizer = make_posture_stabilizer(settings)
     session_tracker = None
 
     try:
         detector = PoseDetector() #nhận diện cơ thể ở từng frame
+        print(f"[INFO] Settings loaded from {settings_path}")
         print("[INFO] Camera running. Press c to calibrate, r to recalibrate, or q to quit.")
 
         while True: #đọc từng frame 
@@ -134,7 +159,7 @@ def run():
                 print("[WARNING] Cannot read frame.")
                 break
 
-            if MIRROR_CAMERA:
+            if settings["MIRROR_CAMERA"]:
                 frame = cv2.flip(frame, 1)
 
             frame, landmarks = detector.detect(frame) #trả về các điểm là detect được
@@ -146,7 +171,10 @@ def run():
                     calibration.update({}, is_complete_frame=False)
                     status, issues, angles = "CALIBRATING", [], {}
                 else:
-                    raw_status, _, angles = analyze_posture(landmarks)
+                    raw_status, _, angles = analyze_posture(
+                        landmarks,
+                        settings=settings,
+                    )
                     is_complete_frame = raw_status != "PARTIAL"
                     baseline = calibration.update(
                         angles,
@@ -156,12 +184,13 @@ def run():
                         status, issues = "CALIBRATING", []
                     else:
                         print(f"[INFO] Calibration complete: {baseline}")
-                        alert_manager = AlertManager()
-                        posture_stabilizer = PostureStabilizer()
+                        alert_manager = make_alert_manager(settings)
+                        posture_stabilizer = make_posture_stabilizer(settings)
                         session_tracker = SessionTracker()
                         status, issues, angles = analyze_posture(
                             landmarks,
                             baseline=baseline,
+                            settings=settings,
                         )
             elif calibration.baseline is not None:
                 if landmarks is None:
@@ -170,6 +199,7 @@ def run():
                     status, issues, angles = analyze_posture(
                         landmarks,
                         baseline=calibration.baseline,
+                        settings=settings,
                     )
 
             tracking_ready = (
@@ -197,8 +227,8 @@ def run():
             if key in (ord("c"), ord("r")):
                 session_tracker = finish_session(session_tracker)
                 calibration.start()
-                alert_manager = AlertManager()
-                posture_stabilizer = PostureStabilizer()
+                alert_manager = make_alert_manager(settings)
+                posture_stabilizer = make_posture_stabilizer(settings)
                 print("[INFO] Calibration started. Sit upright and still.")
             elif key == ord("q"):
                 break

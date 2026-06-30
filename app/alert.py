@@ -21,23 +21,29 @@ def print_alert(alert):
         f"{alert['bad_elapsed']:.1f} seconds."
     )
 
-def play_alert_sound():
+def play_alert_sound(
+    frequency=SOUND_ALERT_FREQUENCY,
+    duration_seconds=SOUND_ALERT_DURATION_SECONDS,
+    volume=SOUND_ALERT_VOLUME,
+    sample_rate=SOUND_ALERT_SAMPLE_RATE,
+    device_index=SOUND_DEVICE_INDEX,
+):
     try:
         import sounddevice as sd
 
         sample_count = max(
             1,
-            int(SOUND_ALERT_SAMPLE_RATE * SOUND_ALERT_DURATION_SECONDS),
+            int(sample_rate * duration_seconds),
         )
         t = np.linspace(
             0,
-            SOUND_ALERT_DURATION_SECONDS,
+            duration_seconds,
             sample_count,
             endpoint=False,
         )
-        wave = SOUND_ALERT_VOLUME * np.sin(2 * np.pi * SOUND_ALERT_FREQUENCY * t)
+        wave = volume * np.sin(2 * np.pi * frequency * t)
 
-        fade_count = min(int(SOUND_ALERT_SAMPLE_RATE * 0.01), sample_count // 2)
+        fade_count = min(int(sample_rate * 0.01), sample_count // 2)
         if fade_count > 0:
             fade_in = np.linspace(0.0, 1.0, fade_count)
             wave[:fade_count] *= fade_in
@@ -45,8 +51,8 @@ def play_alert_sound():
 
         sd.play(
             wave.astype(np.float32),
-            samplerate=SOUND_ALERT_SAMPLE_RATE,
-            device=SOUND_DEVICE_INDEX,
+            samplerate=sample_rate,
+            device=device_index,
             blocking=False,
         )
         return True
@@ -61,6 +67,28 @@ def notify_alert(alert):
     print_alert(alert)
     if SOUND_ALERT_ENABLED:
         play_alert_sound()
+
+
+def make_alert_notifier(
+    sound_enabled=SOUND_ALERT_ENABLED,
+    frequency=SOUND_ALERT_FREQUENCY,
+    duration_seconds=SOUND_ALERT_DURATION_SECONDS,
+    volume=SOUND_ALERT_VOLUME,
+    sample_rate=SOUND_ALERT_SAMPLE_RATE,
+    device_index=SOUND_DEVICE_INDEX,
+):
+    def notify(alert):
+        print_alert(alert)
+        if sound_enabled:
+            play_alert_sound(
+                frequency=frequency,
+                duration_seconds=duration_seconds,
+                volume=volume,
+                sample_rate=sample_rate,
+                device_index=device_index,
+            )
+
+    return notify
 
 
 class AlertManager: # lưu toàn bộ trạng thái cảnh bảo xuyên suốt nhiều frame 
