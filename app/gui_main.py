@@ -1,4 +1,6 @@
+import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import cv2
@@ -8,9 +10,12 @@ from PySide6.QtUiTools import QUiLoader
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QDialog,
     QDoubleSpinBox,
     QLabel,
     QPushButton,
+    QTextEdit,
+    QVBoxLayout,
     QSpinBox,
     QWidget,
 )
@@ -25,7 +30,7 @@ from camera import (
 from pose_detector import PoseDetector
 from posture_analyzer import analyze_posture
 from settings import ensure_settings_file, load_settings, save_settings
-from session_tracker import SessionTracker
+from session_tracker import DEFAULT_HISTORY_PATH, SessionTracker
 
 
 APP_DIR = Path(__file__).resolve().parent
@@ -118,9 +123,13 @@ class MainWindowController(QObject):
             QPushButton,
         )
         self.recalibrate_button = self._find("recalibrateButton", QPushButton)
+        self.stop_tracking_button = self._find("stopTrackingButton", QPushButton)
+        self.view_history_button = self._find("viewHistoryButton", QPushButton)
         self.save_settings_button = self._find("saveSettingsButton", QPushButton)
         self.quit_button = self._find("quitButton", QPushButton)
         self.details_label = self._find("detailsLabel", QLabel)
+        self.history_path = DEFAULT_HISTORY_PATH
+        self.history_dialog = None
 
         self.cap = None
         self.detector = None
@@ -231,6 +240,8 @@ class MainWindowController(QObject):
         self.quit_button.clicked.connect(self.window.close)
         self.start_calibration_button.clicked.connect(self.start_calibration)
         self.recalibrate_button.clicked.connect(self.start_calibration)
+        self.stop_tracking_button.clicked.connect(self.stop_tracking)
+        self.view_history_button.clicked.connect(self.show_session_history)
 
     def save_current_settings(self):
         old_camera_settings = {
@@ -386,6 +397,22 @@ class MainWindowController(QObject):
         self._set_details("CALIBRATING", [], {}, None)
         self._show_message("Calibration started. Sit upright and still.")
 
+    def stop_tracking(self):
+        self.session_tracker = finish_session(self.session_tracker)
+        self.stop_camera(close_detector=True)
+        self.alert_manager = make_alert_manager(self.settings)
+        self.calibration = make_calibration_manager(self.settings)
+        self.posture_stabilizer = make_posture_stabilizer(self.settings)
+        self.camera_label.setPixmap(QPixmap())
+        self.camera_label.setText(
+            "Tracking stopped.\nClick Start Calibration to restart."
+        )
+        self._set_status("READY")
+        self.details_label.setText(
+            "Tracking stopped. Click Start Calibration to restart."
+        )
+        self._show_message("Tracking stopped. Session saved if one was active.")
+
     def _reset_runtime_state(self, finish_current_session):
         if finish_current_session:
             self.session_tracker = finish_session(self.session_tracker)
@@ -395,6 +422,146 @@ class MainWindowController(QObject):
         self.alert_manager = make_alert_manager(self.settings)
         self.calibration = make_calibration_manager(self.settings)
         self.posture_stabilizer = make_posture_stabilizer(self.settings)
+
+    def show_session_history(self):
+        try:
+            history = self._load_session_history()
+        except Exception as exc:
+            summary_text = "Could not load session history."
+            details_text = str(exc)
+        else:
+            summary_text, details_text = self._format_session_history(history)
+
+        dialog = QDialog(self.window)
+        dialog.setWindowTitle("Session History")
+        dialog.resize(720, 520)
+        dialog.setStyleSheet(
+            "QDialog { background-color: rgb(35, 35, 35); }"
+            "QLabel { color: rgb(245, 245, 245); }"
+            "QTextEdit {"
+            " color: rgb(235, 235, 235);"
+            " background-color: rgb(25, 25, 25);"
+            " border: 1px solid rgb(90, 90, 90);"
+            " border-radius: 6px;"
+            " padding: 8px;"
+            "}"
+            "QPushButton {"
+            " color: rgb(245, 245, 245);"
+            " background-color: rgb(75, 75, 75);"
+            " border: 1px solid rgb(120, 120, 120);"
+            " border-radius: 5px;"
+            " padding: 7px;"
+            "}"
+        )
+
+        layout = QVBoxLayout(dialog)
+        summary_label = QLabel(summary_text)
+        summary_label.setWordWrap(True)
+        summary_label.setStyleSheet("font-size: 13px; font-weight: 700;")
+
+        history_text = QTextEdit()
+        history_text.setReadOnly(True)
+        history_text.setPlainText(details_text)
+
+        close_button = QPushButton("Close")
+        close_button.clicked.connect(dialog.close)
+
+        layout.addWidget(summary_label)
+        layout.addWidget(history_text)
+        layout.addWidget(close_button)
+
+        self.history_dialog = dialog
+        dialog.show()
+
+    def _format_session_history(self, history):
+        if not history:
+            return (
+                "No saved sessions yet.",
+                "Finish a calibrated session to see history here.",
+            )
+
+        total_duration = sum(
+            float(session.get("duration_seconds", 0.0))
+            for session in history
+        )
+        total_bad = sum(
+            float(session.get("bad_posture_seconds", 0.0))
+            for session in history
+        )
+        total_alerts = sum(
+            int(session.get("alert_count", 0))
+            for session in history
+        )
+        summary_text = (
+            f"Sessions: {len(history)} | "
+            f"Total: {self._format_duration(total_duration)} | "
+            f"Bad: {self._format_duration(total_bad)} | "
+            f"Alerts: {total_alerts}"
+        )
+
+        lines = []
+        for index, session in enumerate(reversed(history), start=1):
+            started_at = self._format_timestamp(session.get("started_at"))
+            duration = self._format_duration(
+                session.get("duration_seconds", 0.0)
+            )
+            good_duration = self._format_duration(
+                session.get("good_posture_seconds", 0.0)
+            )
+            bad_duration = self._format_duration(
+                session.get("bad_posture_seconds", 0.0)
+            )
+            alert_count = int(session.get("alert_count", 0))
+            bad_ratio = session.get("bad_ratio")
+            if bad_ratio is None:
+                bad_percent = "n/a"
+            else:
+                bad_percent = f"{float(bad_ratio) * 100:.0f}%"
+
+            lines.append(
+                f"{index}. {started_at}\n"
+                f"   Duration: {duration} | Good: {good_duration} | "
+                f"Bad: {bad_duration} ({bad_percent}) | Alerts: {alert_count}"
+            )
+
+        return summary_text, "\n\n".join(lines)
+
+    def _load_session_history(self):
+        history_path = Path(self.history_path)
+        if not history_path.exists():
+            return []
+
+        with history_path.open("r", encoding="utf-8") as f:
+            content = f.read().strip()
+
+        if not content:
+            return []
+
+        history = json.loads(content)
+        if not isinstance(history, list):
+            raise ValueError("Session history must be a JSON list.")
+
+        return history
+
+    def _format_duration(self, seconds):
+        seconds = max(0, int(round(float(seconds))))
+        hours, remainder = divmod(seconds, 3600)
+        minutes, seconds = divmod(remainder, 60)
+        if hours:
+            return f"{hours}h {minutes}m"
+        if minutes:
+            return f"{minutes}m {seconds}s"
+        return f"{seconds}s"
+
+    def _format_timestamp(self, value):
+        if not value:
+            return "Unknown time"
+
+        try:
+            timestamp = datetime.fromisoformat(value)
+            return timestamp.strftime("%Y-%m-%d %H:%M")
+        except ValueError:
+            return str(value)
 
     def _show_frame(self, frame):
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)

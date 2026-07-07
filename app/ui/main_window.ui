@@ -98,14 +98,28 @@
             </property>
            </widget>
           </item>
+          <item>
+           <widget class="QPushButton" name="stopTrackingButton">
+            <property name="text">
+             <string>Stop Tracking</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="viewHistoryButton">
+            <property name="text">
+             <string>View Session History</string>
+            </property>
+           </widget>
+          </item>
          </layout>
         </widget>
        </item>
-       <item>
-        <widget class="QGroupBox" name="liveDetailsGroupBox">
-         <property name="title">
-          <string>Live Details</string>
-         </property>
+	       <item>
+	        <widget class="QGroupBox" name="liveDetailsGroupBox">
+	         <property name="title">
+	          <string>Live Details</string>
+	         </property>
          <layout class="QVBoxLayout" name="liveDetailsLayout">
           <item>
            <widget class="QLabel" name="detailsLabel">
@@ -123,14 +137,14 @@
             </property>
            </widget>
           </item>
-         </layout>
-        </widget>
-       </item>
-       <item>
-        <widget class="QLabel" name="settingsHintLabel">
-         <property name="styleSheet">
-          <string notr="true">color: rgb(150, 150, 150);</string>
-         </property>
+	         </layout>
+	        </widget>
+	       </item>
+	       <item>
+	        <widget class="QLabel" name="settingsHintLabel">
+	         <property name="styleSheet">
+	          <string notr="true">color: rgb(150, 150, 150);</string>
+	         </property>
          <property name="text">
           <string>Click a section button to open or close its settings.</string>
          </property>
@@ -140,15 +154,15 @@
         </widget>
        </item>
        <item>
-        <widget class="QWidget" name="settingsPanel">
-         <layout class="QVBoxLayout" name="settingsPanelLayout">
-          <property name="spacing">
-           <number>6</number>
-          </property>
-          <item>
-           <widget class="QPushButton" name="calibrationSectionButton">
-            <property name="text">
-             <string>▶ Calibration</string>
+	        <widget class="QWidget" name="settingsPanel">
+	         <layout class="QVBoxLayout" name="settingsPanelLayout">
+	          <property name="spacing">
+	           <number>6</number>
+	          </property>
+	          <item>
+	           <widget class="QPushButton" name="calibrationSectionButton">
+	            <property name="text">
+	             <string>▶ Calibration</string>
             </property>
             <property name="checkable">
              <bool>true</bool>
