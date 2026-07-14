@@ -6,8 +6,9 @@ import urllib.request
 import os
 import time
 from config import VISIBILITY_THRESHOLD
+from resources import resource_path
 
-MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pose_landmarker.task")
+MODEL_PATH = str(resource_path("pose_landmarker.task"))
 # mediapipe 
 def download_model():
     if not os.path.exists(MODEL_PATH):

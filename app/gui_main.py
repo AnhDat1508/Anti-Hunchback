@@ -1,7 +1,14 @@
 import json
+import os
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
+
+os.environ.setdefault(
+    "MPLCONFIGDIR",
+    os.path.join(tempfile.gettempdir(), "anti_hunchback_matplotlib"),
+)
 
 import cv2
 from PySide6.QtCore import QFile, QObject, Qt, QTimer
@@ -29,12 +36,13 @@ from camera import (
 )
 from pose_detector import PoseDetector
 from posture_analyzer import analyze_posture
+from resources import resource_path
 from settings import ensure_settings_file, load_settings, save_settings
 from session_tracker import DEFAULT_HISTORY_PATH, SessionTracker
 
 
 APP_DIR = Path(__file__).resolve().parent
-UI_PATH = APP_DIR / "ui" / "main_window.ui"
+UI_PATH = resource_path("ui", "main_window.ui")
 
 FRAME_INTERVAL_MS = 50
 CAMERA_SETTING_KEYS = ("CAMERA_INDEX", "CAMERA_WIDTH", "CAMERA_HEIGHT")
@@ -150,7 +158,7 @@ class MainWindowController(QObject):
         self._show_message(f"Loaded settings from {self.settings_path}")
 
         if start_camera:
-            self.start_camera()
+            QTimer.singleShot(100, self.start_camera)
 
     def _load_ui(self):
         ui_file = QFile(str(UI_PATH))
@@ -283,7 +291,14 @@ class MainWindowController(QObject):
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.settings["CAMERA_HEIGHT"])
 
         if self.detector is None:
-            self.detector = PoseDetector()
+            try:
+                self.detector = PoseDetector()
+            except Exception as exc:
+                self.stop_camera(close_detector=False)
+                self.camera_label.setText(f"Cannot start pose detector:\n{exc}")
+                self._set_status("NO_PERSON")
+                self._show_message("Cannot start pose detector. See camera panel.")
+                return
 
         self.timer.start()
         self._set_status("READY")
@@ -652,6 +667,8 @@ class MainWindowController(QObject):
 
     def show(self):
         self.window.show()
+        self.window.raise_()
+        self.window.activateWindow()
 
 
 def main():
