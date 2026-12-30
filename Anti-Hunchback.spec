@@ -1,14 +1,16 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 
 
 mediapipe_datas = collect_data_files('mediapipe', includes=['tasks/c/*'])
+# collect_data_files skips .so files, so the Linux library must be added as a binary.
+mediapipe_binaries = collect_dynamic_libs('mediapipe.tasks.c')
 
 a = Analysis(
     ['app/gui_main.py'],
     pathex=[],
-    binaries=[],
+    binaries=mediapipe_binaries,
     datas=[
         ('app/ui/main_window.ui', 'app/ui'),
         ('app/pose_landmarker.task', 'app'),

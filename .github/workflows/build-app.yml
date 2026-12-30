@@ -32,7 +32,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl1 libegl1 libxkbcommon-x11-0 libxcb-cursor0
+          sudo apt-get install -y libgl1 libegl1 libgles2 libxkbcommon-x11-0 libxcb-cursor0
 
       - name: Install Python dependencies
         run: |
@@ -44,21 +44,30 @@ jobs:
         run: |
           python -m unittest discover -s tests
 
-      - name: Build app on macOS/Linux
-        if: runner.os != 'Windows'
-        run: |
-          python -m PyInstaller --clean --windowed --name Anti-Hunchback \
-            --add-data "app/ui/main_window.ui:app/ui" \
-            --add-data "app/pose_landmarker.task:app" \
-            app/gui_main.py
+      - name: Build app
+        run: python -m PyInstaller --clean --noconfirm Anti-Hunchback.spec
 
-      - name: Build app on Windows
+      - name: Check pose detector in built app (macOS)
+        if: runner.os == 'macOS'
+        run: ./dist/Anti-Hunchback.app/Contents/MacOS/Anti-Hunchback --check-detector
+
+      - name: Check pose detector in built app (Linux)
+        if: runner.os == 'Linux'
+        run: ./dist/Anti-Hunchback/Anti-Hunchback --check-detector
+
+      - name: Check pose detector in built app (Windows)
         if: runner.os == 'Windows'
         run: |
-          python -m PyInstaller --clean --windowed --name Anti-Hunchback `
-            --add-data "app/ui/main_window.ui;app/ui" `
-            --add-data "app/pose_landmarker.task;app" `
-            app/gui_main.py
+          # GUI executables do not block PowerShell, so wait and read the exit code.
+          $process = Start-Process -FilePath "dist/Anti-Hunchback/Anti-Hunchback.exe" `
+            -ArgumentList "--check-detector" -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            $process.Kill()
+            throw "Pose detector check timed out."
+          }
+          if ($process.ExitCode -ne 0) {
+            throw "Pose detector check failed with exit code $($process.ExitCode)."
+          }
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4

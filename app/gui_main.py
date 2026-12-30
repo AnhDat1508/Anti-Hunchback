@@ -671,7 +671,22 @@ class MainWindowController(QObject):
         self.window.activateWindow()
 
 
+def check_detector():
+    """Load the pose model and native libraries, then exit (used by CI)."""
+    try:
+        PoseDetector().close()
+    except Exception as exc:
+        print(f"Pose detector failed: {type(exc).__name__}: {exc}")
+        return 1
+
+    print("Pose detector loaded successfully.")
+    return 0
+
+
 def main():
+    if "--check-detector" in sys.argv:
+        return check_detector()
+
     app = QApplication(sys.argv)
     check_only = "--check" in sys.argv
     controller = MainWindowController(start_camera=not check_only)
